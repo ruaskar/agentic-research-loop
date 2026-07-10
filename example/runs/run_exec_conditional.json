@@ -1,0 +1,29 @@
+{
+ "family":"rev-exec-conditional",
+ "note":"Conditional post-signal execution (add/pull/TP based on market path) to optimize net bps PER TRADE. Controller-adjudicated the agent. VERDICT: no rule beats static take-once-hold; the scale-in 'wins' are level-to-close fill artifacts.",
+ "config":{"universe":"survivors MYRG/RXT/ICHR/LII/BTBT (execution|revert partition)","objective":"net bps per FILLED trade + min-fill 0.4 floor","slip":"2bps/side","vault":"in-sample only"},
+ "deliberation":[
+  {"topic":"reversion shape is gradual/monotone -> no early spike to harvest","outcome":"proposed","steps":[
+    {"kind":"check","text":"hold sweep: net accrues gradually H1 to H7 plateau then slight decay; confirms a gradual TAKER edge, no sharp early reversion to take-profit."},
+    {"kind":"commit","text":"any take-profit or reversion-triggered early exit truncates the slow winners while full-sizing losers = structurally wrong for this signal."}]},
+  {"topic":"passive/deeper limit entries fill the losers (adverse selection)","outcome":"abandoned","steps":[
+    {"kind":"check","text":"any offset below sig_close destroys the edge (off8 fill-rate 0.52, edge gone); the below-close child fills only when price trades adversely through it."},
+    {"kind":"commit","text":"passive discount entry = adverse selection, abandoned."}]},
+  {"topic":"scale-in APPEARED to win + passed the path-shuffle placebo","outcome":"abandoned","steps":[
+    {"kind":"check","text":"always 3-child scale-in touch-fill: +15.77/trade vs +5.72 baseline, full fill, path-shuffle placebo clean (+0.55)."},
+    {"kind":"objection","text":"too good; the path-shuffle placebo tests conditioning, NOT fill realism (a placebo only catches the artifact it scrambles)."},
+    {"kind":"check","text":"CONTROLLER decomposition on the SAME filled trades: marketable child-0 books +7.1, avg-of-3-children +17.5 -> the +10.4 lift is ENTIRELY the entry-price discount of the deeper limits; close-fill collapses single child to +2.05."},
+    {"kind":"commit","text":"the scale-in lift is a mechanical below-close level-to-close fill artifact, not edge. Honest number = pure marketable offset-0 = +5.72."}]},
+  {"topic":"ADJUDICATION (controller): agent verdict CONFIRMED","outcome":"proposed","steps":[
+    {"kind":"check","text":"three independent angles agree: close-fill single +2.05 < baseline; discount-decomposition = 100% of lift is entry-price gap; pure marketable = +5.72 honest."},
+    {"kind":"commit","text":"static take-once-hold is optimal; conditional add/pull/TP all add adverse selection or truncation. Clean negative."}]}
+ ],
+ "proposals":[
+  {"name":"static_marketable_take_hold","selected":true,"verdict":"BASELINE-WINS","net_per_trade":5.72,
+   "rationale":"take ONCE at a marketable limit at sig_close in b+1 (~0.89 fill), hold fixed H7-H8, no adds/passive/TP. The honest executable number; every conditional variant is worse or a fill artifact."},
+  {"name":"scale_in_below_close","selected":false,"verdict":"FILL-ARTIFACT","net_per_trade":15.77,
+   "rationale":"touch-fill +15.77 but the +10.4 lift over marketable is entirely the below-close entry-price discount (fills only on the adverse subset); close-fill collapses it. Level-to-close fantasy."},
+  {"name":"take_profit_tp40","selected":false,"verdict":"TRUNCATION","net_per_trade":-11.94,
+   "rationale":"TP truncates the gradual winners while full-sizing losers; monotonically worse. No convexity in a gradual reversion."}
+ ]
+}

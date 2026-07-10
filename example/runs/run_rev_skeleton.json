@@ -1,0 +1,34 @@
+{
+  "family": "rev-skeleton",
+  "note": "STRATEGY SKELETON registration: single-instrument residual mean-reversion, the arc's first clean OOS edge. Rich deliberation so future agents' explored-check finds and EXTENDS it.",
+  "deliberation": [
+    {"topic": "residual split is load-bearing", "outcome": "proposed", "steps": [
+      {"kind": "consider", "text": "Fade a single ticker's intraday overshoot after a large move, per-name (NOT a cross-sectional spread book)."},
+      {"kind": "check", "text": "Split each name's bucket return into SYSTEMATIC (rolling PIT beta to QQQ/SPY/SEMIS=mean of 138 non-ETF names) + IDIOSYNCRATIC residual; fade ONLY the residual."},
+      {"kind": "commit", "text": "Raw non-residualized overshoot is vault-dead (+0.24 bps); residual overshoot is alive (+6.79 gross close-fill vault). Residualization is the active ingredient. Signal = -resid_z of trailing-K residual cum, z vs own PIT residual-vol."}
+    ]},
+    {"topic": "where the edge concentrates", "outcome": "proposed", "steps": [
+      {"kind": "consider", "text": "Is the edge uniform across the 138 names or clustered?"},
+      {"kind": "check", "text": "Dead in mega-cap / most-liquid / ETF-member names (+0.28 / -1.9); alive in mid-tier, lower dollar-volume, non-ETF names (+5 to +6). ETF membership KILLS alpha EVEN controlling for size (in-mid SMH +1.2 vs out-mid +5.8)."},
+      {"kind": "commit", "text": "Economic actor: liquidity-provision reversion in names the index/basket arbitrageurs do NOT police. Concentrated universe = mid-tier (T3-5) INTERSECT non-ETF-member; sub-sector = semiconductor-EQUIPMENT carries it (+6.1 pooled). The universe is really the AI-datacenter supply chain, semis-adjacent."}
+    ]},
+    {"topic": "frozen skeleton params + vault confirm", "outcome": "proposed", "steps": [
+      {"kind": "check", "text": "Swept K (overshoot buckets) / H (forward buckets) / THR (trigger z) on DEV/GATE only, gated to same-sign + DEV-half-stable. Best robust = K=1 H=3 THR=2.5 (single-bucket overshoot, revert over 3 buckets, only sharp overshoots >> spread so close-fill is honest)."},
+      {"kind": "commit", "text": "One vault touch, frozen: concentrated +6.79 bps gross close-fill (SE 1.45, ~4.7 sigma, net +4.79 at 1bp half-spread), BEAT its own DEV/GATE (+4.5/+4.2) = no OOS decay = real economic effect. First clean OOS edge in the arc. Weak but real; gap to ~10bps is EXECUTION (post passively INTO the overshoot)."}
+    ]},
+    {"topic": "open extensions for the next round", "outcome": "abandoned", "steps": [
+      {"kind": "consider", "text": "OPEN: better residual-overshoot triggers than hand-built resid_z (blind proposer); LONGER horizons (H in days, overnight residual reversion); interact overshoot with participation/vol-regime; asymmetry oversold vs overbought."},
+      {"kind": "objection", "text": "Not yet tested: limit/passive execution layer (the binding constraint), broader multi-sector universe, cost at real per-name spreads."}
+    ]}
+  ],
+  "proposals": [
+    {"name": "residual_reversal_skeleton", "selected": true, "verdict": "VAULT-CONFIRMED-WEAK",
+     "formula": "-zscore_own( trailing_K_residual_cum ), residual = ret - beta.[QQQ,SPY,SEMIS]",
+     "mechanism": "liquidity-provision reversion of idiosyncratic overshoots in mid-cap non-ETF semiconductor-equipment names not policed by index arbitrage",
+     "rationale": "concentrated universe +6.79 bps gross close-fill on the untouched vault, net +4.79 at 1bp half-spread; residualization load-bearing (raw +0.24 dead); frozen params K1/H3/THR2.5 chosen DEV/GATE-only"}
+  ],
+  "config": {"universe": "mid-tier T3-5 non-ETF-member (55 names); sub-cut semi-equipment",
+             "params": {"K": 1, "H": 3, "THR": 2.5, "vol_win": 30, "beta_window_days": 20},
+             "substrate": "volume-clock buckets (volclock); residual.py betas to QQQ/SPY/SEMIS; revsig.py scorer",
+             "modules": "residual.py, revsig.py, volclock.py, revcore.py"}
+}

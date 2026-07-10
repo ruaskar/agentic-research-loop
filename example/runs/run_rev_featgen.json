@@ -1,0 +1,37 @@
+{
+  "family": "rev-featgen",
+  "note": "Blind mean-reversion feature-gen under the existing residual-fade strat logic, close-fill hold + old-tricks gate (same-sign/DEV-half/placebo), DEV/GATE (vault spent). All 5 finals reproduced by controller; robustness + incumbent-overlap checks added.",
+  "deliberation": [
+    {"topic": "relative-loser gate is the real win", "outcome": "proposed", "steps": [
+      {"kind": "consider", "text": "Fade only names that fell idiosyncratically far vs their 81 peers (xrank_resid<-0.2): peers anchor fair value, so the bet is name-specific dislocation not sector beta."},
+      {"kind": "check", "text": "relloser GATE +13.93 n5439 (2x incumbent +6.97 at HIGHER capacity), placebo -0.24, same-sign, DEV-half stable. Threshold-FLAT: +13.87->+14.08 across xr -0.15..-0.3 (not a knife-edge)."},
+      {"kind": "check", "text": "Overlap with incumbent = 48% (1004 of 1917 double-gate trades are NEW) -> orthogonal added edge, not re-selecting the incumbent's winners."},
+      {"kind": "commit", "text": "relloser is the promoted candidate: doubles the close-fill edge at higher capacity, robust, placebo-clean, orthogonal. Best feature result of the arc. Vault SPENT -> candidate, not confirmed."}
+    ]},
+    {"topic": "depth and double-gates: real but fragile / low-n", "outcome": "abandoned", "steps": [
+      {"kind": "objection", "text": "depth_strict placebo swings -0.61->-4.35 as dd tightens to -0.03 and bps non-monotone = threshold-sensitive; the agent had already killed the resid_accel exhaustion sibling for placebo inflation."},
+      {"kind": "objection", "text": "relloser_depth +20.42 but n=1916 (shrunken subset, variance-inflated point estimate); relloser alone at +13.9/n5439 is the more trustworthy deployable."},
+      {"kind": "commit", "text": "Keep depth as a secondary/experimental axis; do not promote the +20 double-gate as the headline (low capacity)."}
+    ]}
+  ],
+  "proposals": [
+    {"name": "relloser_fade", "selected": true, "verdict": "CANDIDATE-STRONG",
+     "formula": "fade_z_1.where(xrank_resid < -0.2, 0.0), H8 THR2.5",
+     "gate_d_oos_r2": 13.925,
+     "mechanism": "fade only cross-sectional relative-losers; peers anchor fair value so the bet is idiosyncratic dislocation not beta",
+     "rationale": "GATE +13.925 bps close-fill n5439 (2x incumbent +6.97 at higher capacity), placebo -0.24, threshold-flat -0.15..-0.3, 48% overlap = orthogonal added edge"},
+    {"name": "relloser_depth_double", "selected": false, "verdict": "HIGH-EDGE-LOW-N",
+     "formula": "fade_z_1.where((xrank_resid<-0.2)&(resid_dd<-0.02),0.0), H8 THR2.5",
+     "gate_d_oos_r2": 20.417,
+     "mechanism": "relative-loser AND deep own-path drawdown (flow exhaustion)",
+     "rationale": "GATE +20.417 but n1916 shrunken/variance-inflated; secondary to relloser"},
+    {"name": "depth_strict_fade", "selected": false, "verdict": "FRAGILE-THRESHOLD",
+     "formula": "fade_z_1.where(resid_dd<-0.02,0.0), H8 THR2.5",
+     "gate_d_oos_r2": 12.413,
+     "mechanism": "fade only deep own-path-drawdown overshoots (exhaustion)",
+     "rationale": "GATE +12.413 but placebo swings -0.61->-4.35 as dd tightens = threshold-sensitive"}
+  ],
+  "config": {"universe": "T3-7 non-ETF (81)", "execution": "close-fill hold (not touch-fill)",
+             "gate": "same-sign + DEV-half + placebo (old-tricks)", "vault": "SPENT, not touched",
+             "incumbent_gate_bps": 6.97}
+}

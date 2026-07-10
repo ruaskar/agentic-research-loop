@@ -1,0 +1,177 @@
+{
+  "family": "rev-pca-collinearity",
+  "note": "PCA-decompose the collinear fade cluster into PC1 consensus-fade + orthogonal axes; weight those (model collinearity, not fight it). Guarded scorer (revloop dispersion+matched-placebo), vault SPENT -> walk-forward on DEV+GATE.",
+  "config": {
+    "H": 8,
+    "thr": 1.0,
+    "half_spread_bps": 1.0,
+    "fade_cluster": [
+      "fz1",
+      "fz2",
+      "fz3",
+      "fz6",
+      "fz12",
+      "accel"
+    ],
+    "pc1_evr": 0.525,
+    "pc2_evr": 0.241
+  },
+  "behavioral_corr_vs_pc1": {
+    "rel_o": 0.087,
+    "eqw": 0.916
+  },
+  "deliberation": [
+    {
+      "topic": "PC1 re-weighting the collinear cluster does not beat equal-weight",
+      "outcome": "abandoned",
+      "steps": [
+        {
+          "kind": "check",
+          "text": "PC1 consensus fade GATE 0.815 < equal-weight 1.395; re-weighting WITHIN the collinear family adds nothing (confirms prior ensemble round). eqw behaves 0.916 like PC1."
+        },
+        {
+          "kind": "commit",
+          "text": "Weighting the collinear cluster (raw or PCA) is a dead end; the shared component is one bet. The edge must come from an ORTHOGONAL axis."
+        }
+      ]
+    },
+    {
+      "topic": "the orthogonal axis (relloser residualized on consensus fade) is the real added edge",
+      "outcome": "proposed",
+      "steps": [
+        {
+          "kind": "check",
+          "text": "relloser_orth behavioral corr 0.08727406679926554 vs PC1 (raw relloser 0.562) = genuinely orthogonal in OUTCOME space. GATE 2.306, placebo 0.521 clean, SELECTs. depth_orth REJECTED by placebo (matched-placebo guard earned its keep)."
+        },
+        {
+          "kind": "check",
+          "text": "PC1 + relloser_orth (consensus + orthogonal depth) GATE 2.402, walk-forward [2.504, 5.469, 2.573, 2.572] pos 4/4, threshold-flat, beats equal-weight on EVERY fold."
+        },
+        {
+          "kind": "objection",
+          "text": "net-of-spread is THIN: combo net@1bp 0.402 bps. The STRUCTURE (model collinearity via PC+orthogonal axis) is validated; the economic magnitude is marginal after cost."
+        },
+        {
+          "kind": "commit",
+          "text": "The collinearity is modeled correctly: consensus fade (PC1) + an ORTHOGONAL relloser axis > equal-weight, and beats the raw-fitting that collapsed. But executable edge stays thin; needs the taker-spread reality check before deployment."
+        }
+      ]
+    },
+    {
+      "topic": "ADJUDICATION (controller): claims reproduced",
+      "outcome": "proposed",
+      "steps": [
+        {
+          "kind": "check",
+          "text": "Reproduced independently: threshold robustness (combo>eqw at thr 0.75/1.0/1.5/2.0), embargo-invariant, n_folds 3/4/5/6 all-positive (17/17 fold-slices). depth_orth placebo failure reproduced. Behavioral orthogonality reproduced."
+        },
+        {
+          "kind": "commit",
+          "text": "PC1+relloser_orth is the round WINNER over equal-weight; modeling collinearity (not fitting it) works. Vault SPENT -> CANDIDATE pending fresh-data confirm."
+        }
+      ]
+    }
+  ],
+  "proposals": [
+    {
+      "name": "equal_weight_cluster",
+      "gate_bps": 1.395,
+      "net_gate_bps": -0.605,
+      "gate_se": 0.302,
+      "placebo_bps": 0.107,
+      "same_sign": true,
+      "devhalf_stable": true,
+      "placebo_clean": true,
+      "SELECT": false,
+      "wf_folds": [
+        2.081,
+        4.762,
+        2.076,
+        1.515
+      ],
+      "wf_pos": 4,
+      "selected": false,
+      "verdict": "REJECTED"
+    },
+    {
+      "name": "PC1_consensus",
+      "gate_bps": 0.815,
+      "net_gate_bps": -1.185,
+      "gate_se": 0.293,
+      "placebo_bps": -0.097,
+      "same_sign": true,
+      "devhalf_stable": true,
+      "placebo_clean": true,
+      "SELECT": false,
+      "wf_folds": [
+        1.633,
+        4.473,
+        2.056,
+        0.817
+      ],
+      "wf_pos": 4,
+      "selected": false,
+      "verdict": "REJECTED"
+    },
+    {
+      "name": "depth_orth",
+      "gate_bps": 2.889,
+      "net_gate_bps": 0.889,
+      "gate_se": 0.486,
+      "placebo_bps": 1.594,
+      "same_sign": true,
+      "devhalf_stable": true,
+      "placebo_clean": false,
+      "SELECT": false,
+      "wf_folds": [
+        2.103,
+        2.666,
+        5.364,
+        2.846
+      ],
+      "wf_pos": 4,
+      "selected": false,
+      "verdict": "REJECTED"
+    },
+    {
+      "name": "relloser_orth",
+      "gate_bps": 2.306,
+      "net_gate_bps": 0.306,
+      "gate_se": 0.289,
+      "placebo_bps": 0.521,
+      "same_sign": true,
+      "devhalf_stable": true,
+      "placebo_clean": true,
+      "SELECT": true,
+      "wf_folds": [
+        1.455,
+        3.352,
+        1.653,
+        2.569
+      ],
+      "wf_pos": 4,
+      "selected": true,
+      "verdict": "SELECTED"
+    },
+    {
+      "name": "PC1_plus_relloser_orth",
+      "gate_bps": 2.402,
+      "net_gate_bps": 0.402,
+      "gate_se": 0.269,
+      "placebo_bps": 0.14,
+      "same_sign": true,
+      "devhalf_stable": true,
+      "placebo_clean": true,
+      "SELECT": true,
+      "wf_folds": [
+        2.504,
+        5.469,
+        2.573,
+        2.572
+      ],
+      "wf_pos": 4,
+      "selected": true,
+      "verdict": "SELECTED"
+    }
+  ]
+}

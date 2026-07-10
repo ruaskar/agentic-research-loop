@@ -1,0 +1,25 @@
+{
+  "family": "rev-execution",
+  "note": "End-to-end execution research + my adjudication. The agent's headline (post-passive-always +5bps lift) FAILS the wrong-forecast placebo I ran: scrambled signals earn the SAME lift, so it is mechanical level-to-close offset capture, NOT reversion alpha. The real signal edge is the taker baseline ~+1bps.",
+  "deliberation": [
+    {"topic": "wrong-forecast placebo kills the passive-lift-as-alpha claim", "outcome": "proposed", "steps": [
+      {"kind": "check", "text": "Agent found passive-all lift +5.01 GATE, claimed unconditional execution alpha; its feature-shuffle placebo could not test fill-realism."},
+      {"kind": "objection", "text": "The +5 lift = 0.49 fill-rate x +10.24bps/fill mechanical gap; the 1-sigma limit sits below the close BY CONSTRUCTION so touch-close = +1 sigma per fill regardless of signal (feedback_fill_realism_triple_gate)."},
+      {"kind": "commit", "text": "Wrong-forecast placebo (post the same 1-sigma limits on scrambled signals): WRONG lift +5.69/+5.28/+6.09 >= REAL +5.01. The passive lift is signal-INDEPENDENT = mechanical offset capture / wick, NOT reversion alpha."}
+    ]},
+    {"topic": "the real signal edge is the taker baseline", "outcome": "proposed", "steps": [
+      {"kind": "check", "text": "Taker (marketable) bps: REAL +0.99 vs wrong-signal avg ~-0.7 -> a real ~+1.7bps signal edge, consistent with the earlier marketable+hold +1.8bps."},
+      {"kind": "commit", "text": "The deployable reversion edge is ~+1 to +1.8bps taker; the passive layer's realism (wick vs true offset capture) is unproven on bar data and needs a penetration + queue/paper-fill model."}
+    ]}
+  ],
+  "proposals": [
+    {"name": "passive_always_lift", "selected": false, "verdict": "MECHANICAL-NOT-ALPHA",
+     "mechanism": "1-sigma limit below close -> +1sigma/fill by construction; wrong-forecast placebo lift >= real lift (signal-independent)",
+     "rationale": "post-passive-always gate_lift 5.011 dies the wrong-forecast placebo (scrambled-signal lift 5.28-6.09 >= real 5.01) = level-to-close offset capture, not reversion"},
+    {"name": "taker_signal_edge", "selected": true, "verdict": "REAL-THIN",
+     "mechanism": "residual mean-reversion captured by a marketable entry + hold",
+     "rationale": "taker baseline real +0.99 vs wrong-signal negative = a genuine ~1bps signal edge that survives the wrong-forecast placebo"}
+  ],
+  "config": {"study": "feature-conditioned passive-vs-taker execution", "vault": "not touched (spent)",
+             "kill": "wrong-forecast placebo on the passive limit lift", "harness": "revexec.simulate_records + execlab"}
+}

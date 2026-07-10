@@ -1,0 +1,23 @@
+{
+  "family": "rev-pipeline-vault",
+  "proposals": [
+    {
+      "name": "concentrated",
+      "gross_bps": 6.788272758161974,
+      "se_bps": 1.4544246163663157,
+      "n": 3811,
+      "selected": true,
+      "verdict": "VAULT-NET-POS@1bp",
+      "gate_ic": 6.7883
+    },
+    {
+      "name": "semi-equip",
+      "gross_bps": 7.901450212530598,
+      "se_bps": 3.108684068057787,
+      "n": 815,
+      "selected": true,
+      "verdict": "VAULT-NET-POS@1bp",
+      "gate_ic": 7.9015
+    }
+  ]
+}

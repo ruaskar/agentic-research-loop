@@ -1,0 +1,22 @@
+{
+  "family": "rev-integrated",
+  "proposals": [
+    {
+      "name": "integrated_signconf_thin_T3-7_nonETF",
+      "gross_bps": 10.889869300302891,
+      "se_bps": 3.1607440831651954,
+      "n": 2450,
+      "selected": true,
+      "verdict": "VAULT-NET-POS@1bp",
+      "gate_ic": 10.8899
+    }
+  ],
+  "config": {
+    "signal": "fade_z_1 where sign(fz1)==sign(fz2) and participation<1.0",
+    "H": 8,
+    "THR": 2.5,
+    "tier_set": "T3-7",
+    "etf": "exclude",
+    "n_names": 81
+  }
+}

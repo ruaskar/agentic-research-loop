@@ -1,0 +1,36 @@
+{
+  "family": "rev-ensemble",
+  "note": "Ensemble-weighting brainstorm (fair-price-on-fade, conviction sizing). Controller verified all load-bearing claims. VERDICT: equal-weight wins; fitting/orthogonalize/conviction all fail to beat it. Vault spent -> DEV/GATE.",
+  "deliberation": [
+    {"topic": "fitting collapses at the noise floor (r9 dead-end reproduced)", "outcome": "abandoned", "steps": [
+      {"kind": "check", "text": "fit_nnls returns ~all-zero weights (0.00003-0.0002); fit_ridge ~0.0002. Fair-price median row-std 3.4e-4 vs equal 4.79. The +5.62 'beat' is the scorer's per-row z rescaling a degenerate near-zero panel = artifact, not a real beat (placebo +1.37 is the tell)."},
+      {"kind": "commit", "text": "NNLS/ridge DISQUALIFIED. Fitting weights does not help at ICs 0.002-0.026. Third reproduction of the r9 'any fitted combo fails at the noise floor' dead-end."}
+    ]},
+    {"topic": "collinearity is signal-redundancy, not noise", "outcome": "abandoned", "steps": [
+      {"kind": "check", "text": "Orthogonalizing the fade ladder on fz1 LOWERS gate to +2.76 < equal +3.56; dropping relloser (0.81~fz1) leaves +3.43 ~unchanged. The shared component IS the reversion signal."},
+      {"kind": "commit", "text": "Do NOT de-collinearize. The correlated features are one bet measured several ways; stripping the shared part removes the edge."}
+    ]},
+    {"topic": "conviction sizing is worse than binary here", "outcome": "proposed", "steps": [
+      {"kind": "check", "text": "Same weights: equal conviction +3.56(SE0.52) vs binary +5.20(SE0.82); short3+depth conviction +3.83 vs binary +5.57. Binary beats conviction across the board."},
+      {"kind": "objection", "text": "depth-only conviction gate +7.13 but placebo +2.97 (kurtosis 14.6) = fat-tail artifact; conviction sizing concentrates on depth outliers. The signal is threshold-like, not proportional."},
+      {"kind": "commit", "text": "The requested continuous-conviction output is NOT justified: binary threshold captures more edge per unit gross. If conviction is a hard requirement, use equal weights and accept ~1.5bps dilution; never over-weight depth."}
+    ]},
+    {"topic": "ADJUDICATION (controller): claims verified", "outcome": "proposed", "steps": [
+      {"kind": "check", "text": "Reproduced: NNLS all-zero weights (harness fit-then-rescale masked the collapse, controller-confirmed); binary>conviction; depth placebo +2.97; equal vs short3+depth margin +0.27 = 0.51 SE (indistinguishable)."},
+      {"kind": "commit", "text": "Equal-weight is the fair-price-on-fade; fitting does not help. Clean negative. The relloser binary trigger (+13.9, prior round) stays the real edge; this closes the fitted-ensemble avenue."}
+    ]}
+  ],
+  "proposals": [
+    {"name": "equal_weight_fair_price", "selected": true, "verdict": "BASELINE-WINS",
+     "gate_d_oos_r2": 3.56,
+     "rationale": "equal-weight conviction fair-price GATE +3.56 (placebo +0.09, stable); no fitted/orthogonalized/subset weighting beats it beyond 0.51 SE. The answer to 'how to weight': equal."},
+    {"name": "fitted_weights_nnls_ridge", "selected": false, "verdict": "COLLAPSE-ARTIFACT",
+     "gate_d_oos_r2": 5.62,
+     "rationale": "weights collapse to ~0 at the noise floor; +5.62 is the per-row-z rescaling a degenerate panel (placebo +1.37). r9 dead-end reproduced."},
+    {"name": "conviction_vs_binary", "selected": false, "verdict": "BINARY-WINS",
+     "gate_d_oos_r2": 5.20,
+     "rationale": "binary +5.20 > conviction +3.56 for identical weights; the signal is threshold-like not proportional. Continuous conviction dilutes + invites the depth fat-tail placebo (+2.97)."}
+  ],
+  "config": {"study": "ensemble weighting / fair-price-on-fade", "output": "conviction (rejected in favor of binary)",
+             "verdict": "equal-weight wins; fitting fails at the noise floor", "vault": "spent, not touched"}
+}
