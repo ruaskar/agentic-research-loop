@@ -26,6 +26,34 @@ _FUNCS = {
 # pre-open values across names, never another day's data. Evaluated in _walk with the
 # day-group index supplied by fn(df).
 _XS_FUNCS = ("zday", "rankday")
+
+# Human meanings for the whitelisted funcs — keyed off the SAME names as _FUNCS/_XS_FUNCS;
+# grammar_spec() asserts the key sets match, so a func added without a meaning fails loudly.
+_FUNC_MEANINGS = {
+    "abs": "absolute value", "log": "log of abs value (safe at 0)",
+    "sqrt": "sqrt of abs value", "sign": "sign (-1/0/+1)",
+    "clip": "clip(x, lo, hi)", "minimum": "elementwise min of two args",
+    "maximum": "elementwise max of two args",
+}
+_XS_MEANINGS = {
+    "zday": "same-day cross-sectional z-score (PIT-safe: that day's pre-open values only)",
+    "rankday": "same-day cross-sectional pct-rank, centered",
+}
+
+
+def grammar_spec() -> dict:
+    """The formula grammar as data — the renderer's source of truth. Derived from the
+    ACTUAL whitelists, so prompt and enforcement cannot diverge."""
+    if set(_FUNC_MEANINGS) != set(_FUNCS):
+        raise RuntimeError(f"grammar meanings drifted: {set(_FUNC_MEANINGS) ^ set(_FUNCS)}")
+    if set(_XS_MEANINGS) != set(_XS_FUNCS):
+        raise RuntimeError(f"xs meanings drifted: {set(_XS_MEANINGS) ^ set(_XS_FUNCS)}")
+    return {
+        "operators": ["+", "-", "*", "/", "unary -"],
+        "functions": dict(_FUNC_MEANINGS),
+        "xs_functions": dict(_XS_MEANINGS),
+        "constants": "numeric constants only",
+    }
 _BINOPS = {ast.Add: np.add, ast.Sub: np.subtract, ast.Mult: np.multiply, ast.Div: np.divide}
 _UNARY = {ast.UAdd: lambda x: x, ast.USub: np.negative}
 
@@ -157,26 +185,48 @@ def _validate(node, cols: set, sources: set):
     raise ExprError(f"syntax element {type(node).__name__} not allowed in a feature expression")
 
 
-def check_pit(sources, by_col, outcome_cols=("drift", "P1", "px_1")) -> list[str]:
-    """Reject if any source is a forward/label/outcome column (or unknown, unless a
-    grandfathered backward premarket col like rho_30 absent from the trimmed dict)."""
+def check_pit(sources, allowed, forbidden) -> list[str]:
+    """Contract-driven PIT check. allowed/forbidden come from the ResearchTarget —
+    the contract is total, so there is no grandfather list. Unknown = reject."""
+    allowed, forbidden = set(allowed), set(forbidden)
     viol = []
-    for c in sources:
-        if c in outcome_cols:
-            viol.append(f"{c} is the realized outcome"); continue
-        fs = by_col.get(c)
-        if fs is None and c not in ("rho_30", "pm_range", "pm_pos", "pm_vwap_dev", "pm_sess_ret",
-                                    "qqq_gap", "spy_rho15", "resid_gap"):
-            viol.append(f"{c} not in PIT dictionary")
-        elif fs is not None and getattr(fs, "direction", None) == "forward":
-            viol.append(f"{c} is forward-looking")
-        elif fs is not None and getattr(fs, "semantic_type", None) == "label":
-            viol.append(f"{c} is a label")
+    for c in sorted(sources):
+        if c in forbidden:
+            viol.append(f"{c} is a realized outcome column")
+        elif c not in allowed:
+            viol.append(f"{c} not in the target's input contract")
     return viol
 
 
-def safe_feature(formula: str, by_col, allowed_cols, outcome_cols=("drift", "P1", "px_1")):
-    """compile + PIT-check. Returns (fn, sources, violations). violations empty => safe."""
-    fn, sources = compile_expr(formula, allowed_cols)
-    violations = check_pit(sources, by_col, outcome_cols)
+def safe_feature(formula: str, allowed, forbidden):
+    """compile + PIT-check against the target contract.
+    Returns (fn, sources, violations). violations empty => safe."""
+    fn, sources = compile_expr(formula, set(allowed))
+    violations = check_pit(sources, allowed, forbidden)
     return fn, sorted(sources), violations
+
+
+if __name__ == "__main__":
+    # --- compile_expr smoke ---
+    fn, src = compile_expr("clip(gap_hat/sigma_pm,-3,3)", {"gap_hat", "sigma_pm"})
+    assert src == {"gap_hat", "sigma_pm"}
+    for bad in ("__import__('os')", "gap_hat.real", "gap_hat[0]", "foo(gap_hat)", "lambda x: x"):
+        try:
+            compile_expr(bad, {"gap_hat"}); raise AssertionError(f"{bad} must be rejected")
+        except ExprError:
+            pass
+    print("compile_expr safety: PASS")
+    # --- grammar_spec contract (Task 2) ---
+    gs = grammar_spec()
+    assert set(gs["functions"]) == set(_FUNCS), (set(gs["functions"]) ^ set(_FUNCS))
+    assert set(gs["xs_functions"]) == set(_XS_FUNCS)
+    assert gs["operators"] == ["+", "-", "*", "/", "unary -"]
+    assert all(v.strip() for v in gs["functions"].values())
+    # --- check_pit new semantics: contract-driven, no grandfathering ---
+    assert check_pit({"gap_hat"}, {"gap_hat"}, {"drift"}) == []
+    v = check_pit({"drift"}, {"gap_hat"}, {"drift"})
+    assert v and "outcome" in v[0]
+    v = check_pit({"mystery"}, {"gap_hat"}, {"drift"})
+    assert v and "not in" in v[0]
+    print("grammar_spec + check_pit contract: PASS")
+    raise SystemExit(0)
