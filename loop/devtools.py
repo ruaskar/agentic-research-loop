@@ -23,14 +23,14 @@ import pandas as pd
 
 from costmodel import DEFAULT_CAPITAL, net_of_cost
 from exprc import safe_feature
+from target import get_target
+from promptrender import render_tool_schema
 
 DEV_END = "2025-07-23"
 GATE_END = "2026-02-20"
 _BT = Path(__file__).resolve().parents[3] / "backtest"
 _PANELS = ("opening_scalp_panel140.parquet", "opening_scalp_panel.parquet",
            "opening_scalp_horizon_window140.parquet")
-_ALLOWED = ["gap_hat", "rho_5", "rho_15", "rho_30", "sigma_pm", "vol_pm_z", "pm_range",
-            "pm_pos", "pm_vwap_dev", "pm_sess_ret", "spy_gap", "qqq_gap", "spy_rho15", "resid_gap"]
 _PPY = 252
 
 
@@ -67,31 +67,18 @@ def _load_dev(workspace: str):
     return sn[(o >= 20.0) & (dv >= 10.0 * 1e6)].reset_index(drop=True)
 
 
-def _fields():
-    from agenticresearch.strategies import get_strategy
-    return {f.column: f for f in get_strategy("opening_scalp").dataset_spec().tables[0].fields}
-
-
 def tool_schema() -> str:
-    lines = ["PIT columns (all pre-open, known by 09:29):"]
-    fs = _fields()
-    desc = {"gap_hat": "overnight gap", "rho_5": "premkt drift 5m", "rho_15": "premkt drift 15m",
-            "rho_30": "premkt drift 30m", "sigma_pm": "premkt realized vol",
-            "vol_pm_z": "premkt volume z", "pm_range": "premkt high-low", "pm_pos": "pos in premkt range 0..1",
-            "pm_vwap_dev": "dev from premkt vwap", "pm_sess_ret": "premkt session ret",
-            "spy_gap": "SPY gap", "qqq_gap": "QQQ gap", "spy_rho15": "SPY premkt drift 15m",
-            "resid_gap": "gap minus SPY"}
-    for c in _ALLOWED:
-        lines.append(f"  {c:12s} {desc.get(c,'')}")
-    lines.append("grammar: + - * / abs log sqrt sign clip(x,lo,hi) minimum maximum zday(x) rankday(x)")
-    lines.append("FORBIDDEN inputs: drift, P1, px_0, px_1 (realized outcome).")
-    lines.append(f"dev window ends {DEV_END}; you cannot see beyond it (files truncated).")
-    return "\n".join(lines)
+    """The tool-agent's view of the contract — RENDERED from the target (never re-typed).
+    The window note is devtools' concern (window discipline), not the contract's."""
+    return render_tool_schema(
+        get_target("opening_scalp"),
+        window_note=f"dev window ends {DEV_END}; you cannot see beyond it (files truncated).")
 
 
 def tool_stats(workspace: str, formula: str) -> str:
     sn = _load_dev(workspace)
-    fn, sources, viol = safe_feature(formula, _fields(), _ALLOWED)
+    _t = get_target("opening_scalp")
+    fn, sources, viol = safe_feature(formula, _t.input_names(), _t.outcome_names())
     if viol:
         return "REJECTED (leakage/PIT): " + "; ".join(viol)
     v = fn(sn)
@@ -104,12 +91,13 @@ def tool_stats(workspace: str, formula: str) -> str:
 
 def tool_corr(workspace: str, formula: str) -> str:
     sn = _load_dev(workspace)
-    fn, sources, viol = safe_feature(formula, _fields(), _ALLOWED)
+    _t = get_target("opening_scalp")
+    fn, sources, viol = safe_feature(formula, _t.input_names(), _t.outcome_names())
     if viol:
         return "REJECTED (leakage/PIT): " + "; ".join(viol)
     v = fn(sn)
     out = []
-    for c in _ALLOWED:
+    for c in get_target("opening_scalp").input_names():
         if c in sn.columns:
             x = sn[c].to_numpy(float)
             m = np.isfinite(v) & np.isfinite(x)
@@ -129,7 +117,8 @@ def tool_devscore(workspace: str, formula: str, h: int = 1, seeds=(0, 1),
     dSharpe vs the same-h dev baseline. The number the agent self-culls on."""
     sn = _load_dev(workspace)                     # sets up backtest sys.path first
     from opening_scalp_optimized import _harvest, ALL_FEATS
-    fn, sources, viol = safe_feature(formula, _fields(), _ALLOWED)
+    _t = get_target("opening_scalp")
+    fn, sources, viol = safe_feature(formula, _t.input_names(), _t.outcome_names())
     if viol:
         return "REJECTED (leakage/PIT): " + "; ".join(viol)
     order = np.argsort(sn["date"].to_numpy())
