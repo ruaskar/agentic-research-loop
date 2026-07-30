@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 data/
 .env
+
+# internal Key Files Protocol docs — not for the public showcase
+*.key.md
