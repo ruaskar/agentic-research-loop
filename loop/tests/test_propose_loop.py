@@ -6,7 +6,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import propose
-from propose import canonical_key
+from propose import canonical_key, _COMMUTATIVE_FUNCS
+
+
+def test_commutative_funcs_in_grammar():
+    # the commutative-func set must be a subset of exprc's real whitelist, or a grammar
+    # rename silently makes canonical_key stop de-duping a func it no longer recognizes.
+    from exprc import grammar_spec
+    whitelist = set(grammar_spec()["functions"])
+    assert _COMMUTATIVE_FUNCS <= whitelist, f"stale commutative set: {_COMMUTATIVE_FUNCS - whitelist}"
 
 
 def test_canonical_dedup():
@@ -15,7 +23,14 @@ def test_canonical_dedup():
     # commutativity collides
     assert canonical_key("gap_hat*sigma_pm") == canonical_key("sigma_pm * gap_hat")
     assert canonical_key("gap_hat+rho_5") == canonical_key("rho_5+gap_hat")
-    # NON-commutative order matters
+    # commutative FUNCTIONS collide on arg order (minimum/maximum) — adversarial round 1
+    assert canonical_key("minimum(gap_hat,rho_5)") == canonical_key("minimum(rho_5,gap_hat)")
+    assert canonical_key("maximum(gap_hat,rho_5)") == canonical_key("maximum(rho_5,gap_hat)")
+    # ... but NON-commutative calls keep arg order (clip(x,lo,hi) != clip(lo,x,hi))
+    assert canonical_key("clip(gap_hat,-3,3)") != canonical_key("clip(-3,gap_hat,3)")
+    # ... and a commutative func over genuinely different args does NOT collide
+    assert canonical_key("minimum(gap_hat,rho_5)") != canonical_key("minimum(gap_hat,sigma_pm)")
+    # NON-commutative operators keep order
     assert canonical_key("gap_hat/sigma_pm") != canonical_key("sigma_pm/gap_hat")
     assert canonical_key("gap_hat-rho_5") != canonical_key("rho_5-gap_hat")
     # different structure differs; horizon distinguishes
@@ -55,6 +70,7 @@ def test_prompt_channel_blind():
 
 def main() -> int:
     test_canonical_dedup()
+    test_commutative_funcs_in_grammar()
     test_gate_guard()
     test_prompt_channel_blind()
     print("test_propose_loop: ALL PASS")

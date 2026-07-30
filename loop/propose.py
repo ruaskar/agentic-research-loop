@@ -66,12 +66,18 @@ def _parse(reply: str) -> dict | None:
     return None
 
 
+# Whitelisted funcs whose ARGS are order-irrelevant, so `minimum(a,b)` and `minimum(b,a)`
+# are one feature. Order-sensitive (clip = clip(x,lo,hi)) and unary (abs/log/sqrt/sign)
+# funcs are deliberately excluded. Kept in sync with exprc's `_FUNCS` by the selftest below.
+_COMMUTATIVE_FUNCS = frozenset({"minimum", "maximum"})
+
+
 def canonical_key(formula: str, horizon: int = 1) -> str:
     """AST-canonical dedup key: numeric constants -> 'C' placeholder, commutative operands
-    sorted, whitespace irrelevant. clip(x,-3,3) and clip(x,-2.5,2.5) COLLIDE by design —
-    the near-clone family a primed prompt manufactures is exactly what string keys miss.
-    Falls back to the stripped string if the formula does not parse (it will be rejected
-    by safe_feature anyway; the key only has to be stable)."""
+    AND commutative-function args sorted, whitespace irrelevant. clip(x,-3,3) and
+    clip(x,-2.5,2.5) COLLIDE by design — the near-clone family a primed prompt manufactures
+    is exactly what string keys miss. Falls back to the stripped string if the formula does
+    not parse (it will be rejected by safe_feature anyway; the key only has to be stable)."""
     import ast
     try:
         tree = ast.parse(formula, mode="eval")
@@ -95,7 +101,10 @@ def canonical_key(formula: str, horizon: int = 1) -> str:
             return f"({type(n.op).__name__} {canon(n.operand)})"
         if isinstance(n, ast.Call):
             fn = getattr(n.func, "id", "?")
-            return f"{fn}({','.join(canon(a) for a in n.args)})"
+            args = [canon(a) for a in n.args]
+            if fn in _COMMUTATIVE_FUNCS:                    # minimum/maximum: arg order irrelevant
+                args = sorted(args)
+            return f"{fn}({','.join(args)})"
         return type(n).__name__
     return canon(tree) + f"|h={horizon}"
 
