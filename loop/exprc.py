@@ -54,6 +54,8 @@ def grammar_spec() -> dict:
         "xs_functions": dict(_XS_MEANINGS),
         "constants": "numeric constants only",
     }
+
+
 _BINOPS = {ast.Add: np.add, ast.Sub: np.subtract, ast.Mult: np.multiply, ast.Div: np.divide}
 _UNARY = {ast.UAdd: lambda x: x, ast.USub: np.negative}
 
