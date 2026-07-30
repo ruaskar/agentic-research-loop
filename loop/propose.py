@@ -179,7 +179,13 @@ def _gate_and_score(rec, sn, test, base_feats, base_means, target, seeds, seen, 
         rec.update(verdict="rejected-unsafe", detail=str(e)); return rec
     if viol:
         rec.update(verdict="rejected-leakage", detail="; ".join(viol)); return rec
-    h = int(rec.get("horizon", 1))
+    try:
+        h = int(rec.get("horizon", 1))
+    except (TypeError, ValueError):
+        # a schema-compliant reply may still send "5 periods" or 2.5 — reject, don't crash
+        rec.update(verdict="rejected-bad-horizon", detail=f"horizon {rec.get('horizon')!r} not an integer")
+        return rec
+    rec["horizon"] = h                                   # normalize so downstream int()s are safe
     lo, hi = target.horizon_range or (1, 1)
     if not (lo <= h <= hi):
         rec.update(verdict="rejected-bad-horizon", detail=f"horizon {h} outside [{lo},{hi}]"); return rec
@@ -232,7 +238,7 @@ def run(rounds=5, seeds=(0, 1, 2), start="2024-10-01", end="2026-06-29",
             t0 = time.monotonic()
             rec = {"round": i + 1, "name": idea.get("name", f"feat_{i}"), "formula": idea.get("formula", ""),
                    "mechanism": idea.get("mechanism", ""), "rationale": idea.get("rationale", ""),
-                   "expected_effect": idea.get("expected_effect", ""), "horizon": int(idea.get("horizon", 1))}
+                   "expected_effect": idea.get("expected_effect", ""), "horizon": idea.get("horizon", 1)}
             _gate_and_score(rec, sn, test, base_feats, base_means, target, seeds, seen, capital=capital)
             proposals.append(rec); history.append({**rec})
             disclosure.append({"round": rec["round"], "name": rec["name"], "formula": rec["formula"],
@@ -259,7 +265,7 @@ def run(rounds=5, seeds=(0, 1, 2), start="2024-10-01", end="2026-06-29",
             proposals.append({"round": r + 1, "verdict": "unparseable", "raw": reply[:300]}); continue
         rec = {"round": r + 1, "name": idea["name"], "formula": idea["formula"], "mechanism": idea["mechanism"],
                "rationale": idea["rationale"], "expected_effect": idea["expected_effect"],
-               "horizon": int(idea.get("horizon", 1))}
+               "horizon": idea.get("horizon", 1)}
         _gate_and_score(rec, sn, test, base_feats, base_means, target, seeds, seen, capital=capital)
         proposals.append(rec); history.append({**rec})
         disclosure.append({"round": r + 1, "name": rec["name"], "formula": rec["formula"],

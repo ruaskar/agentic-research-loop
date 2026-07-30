@@ -21,10 +21,23 @@ def _assert_surface(text, t, label):
         compile_expr("not_a_column", set(t.input_names())); raise AssertionError
     except ExprError:
         pass
-    # 3. every grammar function name appears
+    # 3. every grammar function name appears AS A CALLABLE ENTRY, not merely as a substring
+    #    of some description ("abs" lives inside log's "log of abs value" — a bare `f in text`
+    #    would ghost-pass if abs were dropped from the whitelist). Match the rendered forms:
+    #    system prompt renders `name (meaning)`; tool schema renders `name` in a grammar line
+    #    and xs-ops as `name(x)`. Require the name at a word boundary followed by whitespace/(
+    #    on a line that also carries other grammar tokens — never inside a column description.
+    #    System prompt renders each fn as `name (meaning)` — the callable form `name (`.
+    #    Tool schema renders bare tokens on a line starting `grammar:` plus `name(x)` for
+    #    xs-ops. A mere description mention ("log of abs value") is `abs ` + a letter, never
+    #    `abs (` and never on the tool grammar line — so this kills the substring ghost-pass.
     gs = grammar_spec()
+    tool_grammar_line = next((l for l in text.splitlines() if l.startswith("grammar:")), "")
     for f in list(gs["functions"]) + list(gs["xs_functions"]):
-        assert f in text, f"[{label}] grammar fn {f} missing"
+        as_callable = re.search(rf"(?<!\w){re.escape(f)} ?\(", text)            # `f(` or `f (`
+        as_tool_token = re.search(rf"(?<!\w){re.escape(f)}(?!\w)", tool_grammar_line)
+        assert as_callable or as_tool_token, \
+            f"[{label}] grammar fn {f} not advertised as a callable (only a description substring?)"
     # 4. no outcome column is OFFERED as a proposable input, and each is named forbidden.
     #    Checked on the listed column NAMES, not by substring: a description may legitimately
     #    contain an outcome name as a word ("premarket drift" vs the `drift` column), and a

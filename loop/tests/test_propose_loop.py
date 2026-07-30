@@ -40,6 +40,21 @@ def test_canonical_dedup():
     assert canonical_key(")(") == canonical_key(") (")
 
 
+def test_bad_horizon_rejected_not_crashed():
+    # a schema-compliant reply may send horizon="5 periods" or 2.5 — _gate_and_score must
+    # verdict it rejected-bad-horizon, never raise (adversarial round 2). No market data:
+    # safe_feature/horizon checks run before any _harvest, so a rejected rec returns early.
+    from target import get_target
+    t = get_target("opening_scalp")
+    # non-integer strings/floats that int() would reject, AND an out-of-range integer:
+    # all must verdict rejected-bad-horizon BEFORE any scoring (so None sn/test is safe —
+    # the reject returns before _harvest is reached).
+    for bad in ("5 periods", "abc", "2.5", 999):
+        rec = {"round": 1, "name": "f", "formula": "gap_hat", "horizon": bad}
+        out = propose._gate_and_score(rec, None, None, [], {}, t, (0,), set())
+        assert out["verdict"] == "rejected-bad-horizon", f"horizon {bad!r} -> {out['verdict']}"
+
+
 def test_gate_guard():
     try:
         propose.run(gate=True, proposals_in=None)
@@ -71,6 +86,7 @@ def test_prompt_channel_blind():
 def main() -> int:
     test_canonical_dedup()
     test_commutative_funcs_in_grammar()
+    test_bad_horizon_rejected_not_crashed()
     test_gate_guard()
     test_prompt_channel_blind()
     print("test_propose_loop: ALL PASS")
