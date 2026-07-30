@@ -1,0 +1,83 @@
+"""Bidirectional prompt<->enforcement contract. Run: PYTHONUTF8=1 python loop/tests/test_promptrender.py"""
+import re
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from exprc import compile_expr, grammar_spec, ExprError
+from promptrender import (history_hash, render_system_prompt, render_tool_schema,
+                          render_user_prompt)
+from target import get_target
+
+def _assert_surface(text, t, label):
+    """Bidirectional contract check, run on EVERY agent-facing surface."""
+    # 1+2. surface inputs == exprc-accepted names, both directions
+    for c in t.input_names():
+        assert c in text, f"[{label}] input {c} missing"
+        fn, src = compile_expr(c, set(t.input_names()))     # accepted by the compiler
+        assert src == {c}
+    # a name NOT in the contract must be rejected by the compiler (enforcement side)
+    try:
+        compile_expr("not_a_column", set(t.input_names())); raise AssertionError
+    except ExprError:
+        pass
+    # 3. every grammar function name appears
+    gs = grammar_spec()
+    for f in list(gs["functions"]) + list(gs["xs_functions"]):
+        assert f in text, f"[{label}] grammar fn {f} missing"
+    # 4. forbidden names appear ONLY in the forbidden section
+    allowed_section = text.split("FORBIDDEN")[0]
+    for c in t.outcome_names():
+        assert c not in allowed_section, f"[{label}] outcome {c} leaked into allowed section"
+        assert c in text, f"[{label}] outcome {c} not named as forbidden"
+
+
+def main() -> int:
+    t = get_target("opening_scalp")
+    sysp = render_system_prompt(t)
+
+    # BOTH agent-facing surfaces get the identical contract check
+    _assert_surface(sysp, t, "system_prompt")
+    _assert_surface(render_tool_schema(t, window_note="dev window ends 2025-07-23"), t, "tool_schema")
+
+    # 5. schema keys all present (incl. horizon, since horizon_range is set) — system prompt only
+    for k in t.output_schema:
+        assert f'"{k}"' in sysp, f"schema key {k} missing"
+
+    # tool schema carries the caller's window note verbatim and does NOT invent one
+    ts = render_tool_schema(t, window_note="WINDOW-SENTINEL")
+    assert "WINDOW-SENTINEL" in ts
+    assert "2025-07-23" not in render_tool_schema(t), "renderer must not hardcode a window"
+
+    # --- user prompt: blind mode ---
+    tried = [{"name": "a", "formula": "gap_hat/sigma_pm", "mechanism": "gap in vol units",
+              "verdict": "SELECTED", "dSharpe": 0.31},
+             {"name": "b", "formula": "sign(rho_15)", "mechanism": "drift sign",
+              "verdict": "measured", "dSharpe": -0.02}]
+    up = render_user_prompt(tried, mode="blind")
+    assert "gap_hat/sigma_pm" in up and "sign(rho_15)" in up
+    assert not re.search(r"dSharpe|Sharpe|baseline|SELECTED|rejected|verdict", up, re.I), \
+        "blind prompt leaks outcomes"
+    assert "DISTINCT" in up
+    # first round
+    up0 = render_user_prompt([], mode="blind")
+    assert "FIRST" in up0
+
+    # adaptive requires outcomes
+    try:
+        render_user_prompt(tried, mode="adaptive"); raise AssertionError
+    except ValueError:
+        pass
+    upa = render_user_prompt(tried, mode="adaptive", outcomes=tried)
+    assert "dSharpe=+0.310" in upa or "+0.31" in upa
+
+    # history hash: deterministic, order-sensitive content hash
+    h1, h2 = history_hash(tried), history_hash(list(tried))
+    assert h1 == h2 and len(h1) == 12
+    assert history_hash(tried[:1]) != h1
+
+    print("test_promptrender: ALL PASS")
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

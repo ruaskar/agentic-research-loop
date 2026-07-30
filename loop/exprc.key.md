@@ -41,3 +41,6 @@ are intentionally broken pending Task 4a/4b migration. `compile_expr` signature 
 
 ## Self-test
 `PYTHONUTF8=1 python loop/exprc.py` — prints both PASS lines and exits 0.
+
+## Consumers (Task 3+)
+`promptrender.py` calls `grammar_spec()` to render both agent-facing surfaces from the actual whitelists.
