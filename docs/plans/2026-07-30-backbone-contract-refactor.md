@@ -341,9 +341,6 @@ if __name__ == "__main__":
         except ExprError:
             pass
     print("compile_expr safety: PASS")
-
-
-```python
     # --- grammar_spec contract (Task 2) ---
     gs = grammar_spec()
     assert set(gs["functions"]) == set(_FUNCS), (set(gs["functions"]) ^ set(_FUNCS))
@@ -359,8 +356,6 @@ if __name__ == "__main__":
     print("grammar_spec + check_pit contract: PASS")
     raise SystemExit(0)
 ```
-
-(The `# --- grammar_spec contract ---` and `# --- check_pit new semantics ---` lines above go inside the same new `__main__` block, after the compile_expr smoke.)
 
 - [ ] **Step 2: Run to verify it fails**
 
