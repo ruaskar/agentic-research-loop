@@ -10,7 +10,7 @@
 **Structural invariants (Task 4a):**
 - Prompt rendered from `render_system_prompt(target)` / `render_user_prompt(shown, mode, outcomes)` — no hand-written `_SYS` / `_user_prompt` / `_ALLOWED`.
 - Gate guard fires BEFORE `_load`: `--gate` without `--proposals` → `SystemExit`.
-- `disclosure` ledger appended per proposal; `config.mode` is `"blind"` | `"adaptive"` | `"pre-registered"`.
+- `disclosure` ledger: one record per proposal **that reaches scoring** — its length is the honest trial count N for downstream Deflated-Sharpe. `llm-error` / `unparseable` rounds land in `proposals` but get NO disclosure record (by design: they never reached scoring, so they must not inflate N). Consequence: `len(disclosure) ≤ len(proposals)`; join the two by `round`+`name`, never positionally. `config.mode` is `"blind"` | `"adaptive"` | `"pre-registered"`.
 - Scoring math (`_harvest_sharpes`, `_sharpe`, `_equity`, `_load`, `base_means`, cost model) byte-identical to pre-task except `by_col` → `target` threading.
 
 **Output JSON keys (downstream consumers):** `proposals[].name/verdict/selected/dSharpe`, `baseline.sharpe_mean`, `selected`, `combined`, `disclosure`, `config.mode` — all present.
