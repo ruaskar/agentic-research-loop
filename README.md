@@ -25,7 +25,8 @@ Every component here exists to close one of those holes.
  │  novelty_gate ──► semantic archive: has this idea been tried?      │
  │        │           (embedding search over every prior proposal)    │
  │        ▼                                                           │
- │  SEALED HARNESS (propose.py) ──► run_<x>.json                     │
+ │  SEALED HARNESS (propose.py: blind proposer ─► AST dedup ─►       │
+ │        │   exprc gate ─► score ─► disclosure) ──► run_<x>.json     │
  │        │   walk-forward gates, cost model, placebo controls        │
  │        ▼                                                           │
  │  CONTROLLER ADJUDICATION ── re-derives the agent's headline        │
@@ -64,6 +65,8 @@ to a machine-extracted metric from a completed run.
 | No skipped generalization | `postrun check` exits nonzero while any run is un-ledgered → next round cannot start |
 | No lookahead | every trailing gate is past-only; future-perturbation invariance is a self-test, not a review comment |
 | No self-graded agents | the controller re-derives headline claims on data; agent numbers are never transcribed into memory |
+| Prompt = render of the contract | `promptrender` builds the proposer prompt FROM the target's column contract + exprc's exported grammar; a bidirectional test (`loop/tests/test_promptrender.py`) fails if prompt and enforcement diverge |
+| Blind cross-round generation | proposer sees prior FORMULAS only (novelty channel); outcomes reach generation only in explicit `--mode adaptive`, and every scored trial lands in a `disclosure` ledger whose length is the honest N for selection-corrected inference |
 | No fantasy fills | triple gate: touch-fill vs close-fill floor, scrambled-signal placebo, penetration margin |
 | Sealed hold-out | the vault window is touched once, at certification, or never |
 
@@ -83,12 +86,20 @@ loop/       the machinery: hypothesis_synth, novelty_gate (semcat-partitioned: c
             shape -> anchor-calibrated tail-concordance redundancy -> DEV-internal
             increment -> stability), ledger (gated memory), archive (semantic dedup),
             postrun (write path + loop gate), propose (sealed harness), devtools
-            (window discipline), costmodel, exprc
+            (window discipline), target (the machine strategy-contract + registry),
+            promptrender (prompt-as-render), costmodel, exprc
 example/    the mean-reversion arc: revsig/revcore/revgate/revvault/revexec/revloop,
             residual, volclock, ctaclass + per-module tests
 example/runs/  11 real run logs + the filtered LEDGER.jsonl + ARCHIVE.jsonl
 docs/       design notes
 ```
+
+## Adding a strategy
+
+Register a `ResearchTarget` (loop/target.py): name, 3-sentence framing, the PIT column
+dictionary (`role="input"|"outcome"`), the reply schema, and an optional horizon range.
+The proposer prompt, forbidden-column list, safety gate, and dedup all derive from it —
+there is no prompt to write. `propose.py --target <name>` runs the loop against it.
 
 
 ## Running
