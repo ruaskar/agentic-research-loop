@@ -53,9 +53,18 @@ def digest_runs(runs_dir: Path = _RUNS) -> dict:
         corpus["runs_seen"].append(f.name)
         rec = corpus["families"].setdefault(fam, {"selected": [], "rejected": []})
         if "proposals" in d:
+            extra_tokens = ""
+            if isinstance(d.get("disclosure"), list) and d["disclosure"]:
+                extra_tokens += f" n_trials={len(d['disclosure'])}"
+                m = (d.get("config") or {}).get("mode")
+                if m:
+                    extra_tokens += f" mode={m}"
             for p in d["proposals"]:
                 r = _selkey(p)
-                (rec["selected"] if r["selected"] else rec["rejected"]).append({"run": f.name, **r})
+                entry = {"run": f.name, **r}
+                if extra_tokens:
+                    entry["extra"] = (entry.get("extra", "") + extra_tokens).strip()
+                (rec["selected"] if r["selected"] else rec["rejected"]).append(entry)
         if "joint" in d:  # vaultcert
             j = d["joint"]
             rec["selected"].append({"run": f.name, "name": "JOINT 7-feature set",

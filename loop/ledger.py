@@ -31,6 +31,11 @@ def machine_metrics(run_json: dict, fname: str = "") -> str:
         parts.append(f"{len(sel)}/{len(recs)} selected")
         for r in recs:
             parts.append(f"{r['name']}:{r['metric']}" + (f" {r['extra']}" if r["extra"] else ""))
+    if isinstance(run_json.get("disclosure"), list) and run_json["disclosure"]:
+        parts.append(f"n_trials={len(run_json['disclosure'])}")
+        m = (run_json.get("config") or {}).get("mode")
+        if m:
+            parts.append(f"mode={m}")
     if "joint" in run_json:
         j = run_json["joint"]
         parts.append(f"JOINT dSharpe={j.get('dSharpe'):+.3f} certified={j.get('certified')}")
@@ -164,7 +169,17 @@ def main(argv=None) -> int:
     mm = sub.add_parser("metrics"); mm.add_argument("--run", required=True)
     ap = sub.add_parser("append"); ap.add_argument("--entry", required=True, help="json file or inline json")
     sub.add_parser("render")
+    sub.add_parser("selftest")
     a = p.parse_args(argv)
+    if a.command == "selftest":
+        # disclosure surfaces in machine metrics (additive; legacy runs unaffected)
+        mm = machine_metrics({"proposals": [{"name": "a", "verdict": "measured", "selected": False}],
+                              "disclosure": [1, 2, 3], "config": {"mode": "blind"}})
+        assert "n_trials=3" in mm and "mode=blind" in mm, mm
+        legacy = machine_metrics({"proposals": [{"name": "a", "verdict": "measured", "selected": False}]})
+        assert "n_trials" not in legacy, legacy
+        print("machine_metrics disclosure: PASS")
+        return 0
     if a.command == "metrics":
         d = json.loads((_RUNS / a.run).read_text(encoding="utf-8"))
         print(machine_metrics(d, a.run))
