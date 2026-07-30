@@ -4,7 +4,8 @@
 Each round: a real LLM PRE-REGISTERS a new feature (mechanism + rationale + expected effect
 + formula) BEFORE any test -> safe-expression + PIT gate (exprc) -> novelty dedup -> score
 via the REAL spec-add instrument (add to the gbt feature set, retrain, seed-banded dSharpe
-on the real ~9-Sharpe opening_scalp strategy) -> feed the outcome back into the next prompt.
+on the real ~9-Sharpe opening_scalp strategy) -> outcomes reach only the disclosure ledger
+(blind mode default) or back into the next prompt (adaptive mode, explicit).
 
 No maximand: SELECT = mean dSharpe clears its own seed band. The LLM emits a FORMULA STRING
 only; exprc is the hard boundary (no arbitrary code, no realized-outcome columns).
@@ -23,6 +24,8 @@ import pandas as pd
 
 from exprc import safe_feature
 from costmodel import DEFAULT_CAPITAL, net_of_cost
+from target import get_target
+from promptrender import render_system_prompt, render_user_prompt, history_hash
 
 _PPY = 252
 _BT = Path(__file__).resolve().parents[3] / "backtest"    # events-infra/backtest
@@ -49,41 +52,6 @@ def _llm(system: str, user: str, prov, retries=8) -> str:
     raise RuntimeError("LLM retries exhausted (rate limit)")
 
 
-_SYS = (
-    "You are a quant researcher improving a REAL intraday strategy. The strategy 'opening_scalp' "
-    "enters at the 09:30 open, uses a gradient-boosted-tree model to predict direction + favorable "
-    "excursion from PRE-OPEN features, and harvests the excursion with a take-profit. You propose a "
-    "NEW input FEATURE for that model. It must be a point-in-time formula over PRE-OPEN columns only "
-    "(known by 09:29). You MUST reason about the ECONOMIC MECHANISM first, then give the formula.\n"
-    "Available PIT columns: gap_hat (overnight gap), rho_5/rho_15/rho_30 (premarket drift 5/15/30m), "
-    "sigma_pm (premarket realized vol), vol_pm_z (premarket volume z), pm_range (premarket high-low), "
-    "pm_pos (where price sits in the pm range), pm_vwap_dev (dev from pm vwap), pm_sess_ret (pm session "
-    "return), spy_gap/qqq_gap (index gaps), spy_rho15 (SPY premarket drift), resid_gap (gap minus SPY).\n"
-    "Formula grammar: arithmetic (+ - * /) and funcs abs, log, sqrt, sign, clip(x,lo,hi), minimum, "
-    "maximum over those columns and numeric constants. NO other functions, NO realized-outcome/price "
-    "columns (drift, P1, px_0, px_1 are FORBIDDEN — they are the outcome).\n"
-    "Reply ONLY a JSON object: {\"name\": short_snake_case, \"mechanism\": one sentence, "
-    "\"rationale\": why it should help the model predict direction/excursion, "
-    "\"expected_effect\": what you expect, \"formula\": the expression string}."
-)
-
-
-def _user_prompt(history: list) -> str:
-    if not history:
-        return ("Propose your FIRST new feature. The model already uses the raw columns and simple "
-                "ratios/interactions of them; aim for a mechanism those don't already capture.")
-    lines = ["Prior proposals and their MEASURED result on the real strategy (dSharpe = Sharpe change "
-             "when added to the model; baseline ~8.9):"]
-    for h in history:
-        v = h.get("verdict", "?")
-        ds = h.get("dSharpe")
-        lines.append(f"- {h['name']}: formula `{h['formula']}` -> {v}"
-                     + (f" (dSharpe={ds:+.3f})" if isinstance(ds, (int, float)) else ""))
-    lines.append("Propose a DIFFERENT feature with a distinct mechanism. Avoid ones already tried. "
-                 "Learn from what added Sharpe vs what didn't.")
-    return "\n".join(lines)
-
-
 def _parse(reply: str) -> dict | None:
     # first balanced {...} that has the required keys
     for m in re.finditer(r"\{[^{}]*\}", reply, re.S):
@@ -93,8 +61,43 @@ def _parse(reply: str) -> dict | None:
             continue
         if isinstance(d, dict) and "formula" in d and "name" in d:
             d.setdefault("mechanism", ""); d.setdefault("rationale", ""); d.setdefault("expected_effect", "")
+            d.setdefault("horizon", 1)
             return d
     return None
+
+
+def canonical_key(formula: str, horizon: int = 1) -> str:
+    """AST-canonical dedup key: numeric constants -> 'C' placeholder, commutative operands
+    sorted, whitespace irrelevant. clip(x,-3,3) and clip(x,-2.5,2.5) COLLIDE by design —
+    the near-clone family a primed prompt manufactures is exactly what string keys miss.
+    Falls back to the stripped string if the formula does not parse (it will be rejected
+    by safe_feature anyway; the key only has to be stable)."""
+    import ast
+    try:
+        tree = ast.parse(formula, mode="eval")
+    except SyntaxError:
+        return "RAW:" + re.sub(r"\s+", "", formula) + f"|h={horizon}"
+
+    def canon(n):
+        if isinstance(n, ast.Expression):
+            return canon(n.body)
+        if isinstance(n, ast.Constant):
+            return "C"
+        if isinstance(n, ast.Name):
+            return n.id
+        if isinstance(n, ast.BinOp):
+            op = type(n.op).__name__
+            l, r = canon(n.left), canon(n.right)
+            if op in ("Add", "Mult"):                      # commutative: order-free
+                l, r = sorted((l, r))
+            return f"({l} {op} {r})"
+        if isinstance(n, ast.UnaryOp):
+            return f"({type(n.op).__name__} {canon(n.operand)})"
+        if isinstance(n, ast.Call):
+            fn = getattr(n.func, "id", "?")
+            return f"{fn}({','.join(canon(a) for a in n.args)})"
+        return type(n).__name__
+    return canon(tree) + f"|h={horizon}"
 
 
 # ---------------- strategy eval (real gbt) ----------------
@@ -157,24 +160,21 @@ def _equity(sn, test, feats, knob=0.70, capital=DEFAULT_CAPITAL, h=1):
     return [str(x) for x in daily.index], list(np.cumsum(daily.to_numpy(float)).round(6))
 
 
-_ALLOWED = ["gap_hat", "rho_5", "rho_15", "rho_30", "sigma_pm", "vol_pm_z", "pm_range",
-            "pm_pos", "pm_vwap_dev", "pm_sess_ret", "spy_gap", "qqq_gap", "spy_rho15", "resid_gap"]
-
-
-def _gate_and_score(rec, sn, test, base_feats, base_means, by_col, seeds, seen, capital=DEFAULT_CAPITAL):
+def _gate_and_score(rec, sn, test, base_feats, base_means, target, seeds, seen, capital=DEFAULT_CAPITAL):
     """Gate one proposal (safety+PIT+novelty) then, if it survives, add it to the gbt,
     retrain, and record the seed-banded dSharpe. Mutates+returns rec."""
     name, formula = rec["name"], rec["formula"]
     try:
-        fn, sources, viol = safe_feature(formula, by_col, _ALLOWED)
+        fn, sources, viol = safe_feature(formula, target.input_names(), target.outcome_names())
     except Exception as e:
         rec.update(verdict="rejected-unsafe", detail=str(e)); return rec
     if viol:
         rec.update(verdict="rejected-leakage", detail="; ".join(viol)); return rec
     h = int(rec.get("horizon", 1))
-    if not (1 <= h <= 30):
-        rec.update(verdict="rejected-bad-horizon", detail=f"horizon {h} outside [1,30]"); return rec
-    key = re.sub(r"\s+", "", formula) + f"|h={h}"
+    lo, hi = target.horizon_range or (1, 1)
+    if not (lo <= h <= hi):
+        rec.update(verdict="rejected-bad-horizon", detail=f"horizon {h} outside [{lo},{hi}]"); return rec
+    key = canonical_key(formula, h)
     if key in seen:
         rec.update(verdict="rejected-duplicate"); return rec
     seen.add(key)
@@ -196,39 +196,51 @@ def _gate_and_score(rec, sn, test, base_feats, base_means, by_col, seeds, seen, 
 
 def run(rounds=5, seeds=(0, 1, 2), start="2024-10-01", end="2026-06-29",
         model="claude-sonnet-4-6", backend="anthropic", proposals_in=None, capital=DEFAULT_CAPITAL,
-        gate=False, budget=8) -> dict:
-    """If proposals_in is given (list of {name,formula,mechanism,rationale,expected_effect}),
-    score those directly (skip the LLM) — used when a SESSION SUBAGENT is the proposer,
-    bypassing external API throttles. Otherwise call the LLM `backend` per round."""
-    prov = None if proposals_in is not None else _provider(model, backend)
-    from agenticresearch.strategies import get_strategy
-    by_col = {f.column: f for f in get_strategy("opening_scalp").dataset_spec().tables[0].fields}
-    sn, test, base_feats = _load(start, end, gate_mode=gate)
-    if gate and proposals_in is not None and len(proposals_in) > budget:
+        gate=False, budget=8, target_name="opening_scalp", mode="blind") -> dict:
+    """proposals_in: score a frozen pre-registered list (session-subagent proposer).
+    mode='blind' (default): the LLM proposer sees prior FORMULAS only — outcomes never
+    enter generation. mode='adaptive': outcomes visible; the disclosure ledger then counts
+    the whole adaptive path (its length is the honest N for any DSR downstream)."""
+    if gate and proposals_in is None:
+        raise SystemExit(
+            "sealed gate refuses a live proposer loop: --gate requires --proposals "
+            "(a frozen, pre-registered finals list). The GATE window is never inside "
+            "a feedback cycle.")
+    if gate and len(proposals_in) > budget:
         raise SystemExit(f"sealed gate: {len(proposals_in)} finals exceeds the {budget}/round budget")
+    target = get_target(target_name)
+    prov = None if proposals_in is not None else _provider(model, backend)
+    sn, test, base_feats = _load(start, end, gate_mode=gate)
     trace = []; t0 = time.monotonic()
     base_band = _harvest_sharpes(sn, test, base_feats, seeds, capital=capital)
     base_mean = float(np.mean(base_band))
     base_means = {1: base_mean}
     trace.append({"step": f"baseline net_sharpe {base_mean:.3f} +/-{np.std(base_band):.3f}", "secs": round(time.monotonic()-t0, 1)})
 
-    proposals = []; history = []; seen = set()
+    proposals = []; history = []; seen = set(); disclosure = []
     if proposals_in is not None:
         for i, idea in enumerate(proposals_in):
             t0 = time.monotonic()
             rec = {"round": i + 1, "name": idea.get("name", f"feat_{i}"), "formula": idea.get("formula", ""),
                    "mechanism": idea.get("mechanism", ""), "rationale": idea.get("rationale", ""),
                    "expected_effect": idea.get("expected_effect", ""), "horizon": int(idea.get("horizon", 1))}
-            _gate_and_score(rec, sn, test, base_feats, base_means, by_col, seeds, seen, capital=capital)
+            _gate_and_score(rec, sn, test, base_feats, base_means, target, seeds, seen, capital=capital)
             proposals.append(rec); history.append({**rec})
+            disclosure.append({"round": rec["round"], "name": rec["name"], "formula": rec["formula"],
+                               "history_hash": history_hash([]), "verdict": rec["verdict"],
+                               "dSharpe": rec.get("dSharpe")})
             trace.append({"step": f"proposal {i+1} {rec['name']}: {rec['verdict']}"
                           + (f" dSharpe={rec['dSharpe']:+.3f}" if 'dSharpe' in rec else ""),
                           "secs": round(time.monotonic()-t0, 1)})
     else:
       for r in range(rounds):
         t0 = time.monotonic()
+        shown = list(history)                      # what the proposer sees THIS round
         try:
-            reply = _llm(_SYS, _user_prompt(history), prov)
+            reply = _llm(render_system_prompt(target),
+                         render_user_prompt(shown, mode=mode,
+                                            outcomes=shown if mode == "adaptive" else None),
+                         prov)
         except Exception as e:
             proposals.append({"round": r + 1, "verdict": "llm-error", "detail": str(e)[:200]})
             trace.append({"step": f"round {r+1}: LLM error ({type(e).__name__})", "secs": round(time.monotonic()-t0, 1)})
@@ -237,9 +249,13 @@ def run(rounds=5, seeds=(0, 1, 2), start="2024-10-01", end="2026-06-29",
         if idea is None:
             proposals.append({"round": r + 1, "verdict": "unparseable", "raw": reply[:300]}); continue
         rec = {"round": r + 1, "name": idea["name"], "formula": idea["formula"], "mechanism": idea["mechanism"],
-               "rationale": idea["rationale"], "expected_effect": idea["expected_effect"]}
-        _gate_and_score(rec, sn, test, base_feats, base_means, by_col, seeds, seen, capital=capital)
+               "rationale": idea["rationale"], "expected_effect": idea["expected_effect"],
+               "horizon": int(idea.get("horizon", 1))}
+        _gate_and_score(rec, sn, test, base_feats, base_means, target, seeds, seen, capital=capital)
         proposals.append(rec); history.append({**rec})
+        disclosure.append({"round": r + 1, "name": rec["name"], "formula": rec["formula"],
+                           "history_hash": history_hash(shown), "verdict": rec["verdict"],
+                           "dSharpe": rec.get("dSharpe")})
         trace.append({"step": f"round {r+1} {rec['name']}: {rec['verdict']}"
                       + (f" dSharpe={rec['dSharpe']:+.3f}" if 'dSharpe' in rec else ""),
                       "secs": round(time.monotonic()-t0, 1)})
@@ -250,7 +266,7 @@ def run(rounds=5, seeds=(0, 1, 2), start="2024-10-01", end="2026-06-29",
     sn3 = sn.copy(); ok = []
     for p in proposals:
         if p.get("selected") and int(p.get("horizon", 1)) == 1:
-            fn, _, _ = safe_feature(p["formula"], by_col, _ALLOWED)
+            fn, _, _ = safe_feature(p["formula"], target.input_names(), target.outcome_names())
             sn3[p["name"]] = fn(sn3); ok.append(p["name"])
     b_dates, b_cum = _equity(sn, test, base_feats, capital=capital)
     if ok:
@@ -265,7 +281,10 @@ def run(rounds=5, seeds=(0, 1, 2), start="2024-10-01", end="2026-06-29",
                              if proposals_in is not None else f"{backend}:{model}"),
                    "start": start, "end": end, "rounds": rounds, "seeds": list(seeds),
                    "base_feature_count": len(base_feats), "capital_per_order": capital,
-                   "window_mode": ("SEALED GATE: train=DEV, test=GATE, vault excluded" if gate else "internal 70/30"), "note": "proposer pre-registers mechanism+formula; gate+scored on the REAL gbt; no maximand"},
+                   "window_mode": ("SEALED GATE: train=DEV, test=GATE, vault excluded" if gate else "internal 70/30"),
+                   "note": "proposer pre-registers mechanism+formula; gate+scored on the REAL gbt; no maximand",
+                   "target": target_name,
+                   "mode": ("pre-registered" if proposals_in is not None else mode)},
         "baseline": {"sharpe_mean": round(base_mean, 4), "sharpe_band": round(float(np.std(base_band)), 4),
                      "seeds": [round(x, 4) for x in base_band]},
         "proposals": proposals,
@@ -273,6 +292,7 @@ def run(rounds=5, seeds=(0, 1, 2), start="2024-10-01", end="2026-06-29",
         "combined": {"sharpe_mean": round(float(np.mean(comb)), 4), "sharpe_band": round(float(np.std(comb)), 4)},
         "baseline_equity": {"dates": b_dates, "cum": b_cum},
         "combined_equity": {"dates": c_dates, "cum": c_cum},
+        "disclosure": disclosure,
         "trace": trace,
     }
 
@@ -288,9 +308,11 @@ def main(argv=None) -> int:
     p.add_argument("--backend", default="anthropic", choices=["anthropic","cli"])
     p.add_argument("--proposals", default=None, help="json file of pre-supplied proposals (subagent proposer); skips the LLM")
     p.add_argument("--out", default=str(Path(__file__).resolve().parent / "_runs" / "run_propose.json"))
+    p.add_argument("--target", default="opening_scalp")
+    p.add_argument("--mode", default="blind", choices=["blind", "adaptive"])
     a = p.parse_args(argv)
     pin = json.loads(Path(a.proposals).read_text(encoding="utf-8")) if a.proposals else None
-    res = run(rounds=a.rounds, seeds=tuple(int(x) for x in a.seeds.split(",")), model=a.model, backend=a.backend, proposals_in=pin, capital=a.capital, gate=a.gate, budget=a.budget)
+    res = run(rounds=a.rounds, seeds=tuple(int(x) for x in a.seeds.split(",")), model=a.model, backend=a.backend, proposals_in=pin, capital=a.capital, gate=a.gate, budget=a.budget, target_name=a.target, mode=a.mode)
     Path(a.out).parent.mkdir(exist_ok=True)
     Path(a.out).write_text(json.dumps(res, indent=2), encoding="utf-8")
     print(f"wrote {a.out}")
