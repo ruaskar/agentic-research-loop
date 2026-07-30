@@ -30,8 +30,13 @@ def _assert_surface(text, t, label):
     #    contain an outcome name as a word ("premarket drift" vs the `drift` column), and a
     #    substring scan would false-positive on exactly that.
     listed = set(re.findall(r"^\s+(\w+)\s*[:\s]", text, re.M))
-    assert listed >= set(t.input_names()), f"[{label}] not all inputs listed: {set(t.input_names()) - listed}"
-    forbidden_line = next(l for l in text.splitlines() if "FORBIDDEN" in l)
+    assert listed == set(t.input_names()), \
+        f"[{label}] listed columns != contract inputs; diff={listed ^ set(t.input_names())}"
+    # Key on the renderer-controlled sentinel, not the bare word: a target whose FRAMING
+    # says "FORBIDDEN" would otherwise select the framing line and fail spuriously.
+    forbidden_lines = [l for l in text.splitlines() if re.match(r"FORBIDDEN (columns|inputs)\b", l)]
+    assert len(forbidden_lines) == 1, f"[{label}] expected exactly 1 FORBIDDEN line, got {len(forbidden_lines)}"
+    forbidden_line = forbidden_lines[0]
     for c in t.outcome_names():
         assert c not in listed, f"[{label}] outcome {c} offered as a proposable column"
         assert c in forbidden_line, f"[{label}] outcome {c} not named on the FORBIDDEN line"
