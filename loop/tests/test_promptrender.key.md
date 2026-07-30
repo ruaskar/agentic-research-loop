@@ -11,4 +11,6 @@
 - adaptive without outcomes raises `ValueError`
 - `history_hash` is deterministic, 12-hex, order-sensitive
 
+**Devtools surface (Task 4b):** also asserts `_ALLOWED` absent from devtools source, `render_tool_schema` present, and runs `_assert_surface` on `devtools.tool_schema()` — closing the "verified on ONE instance of a surface" trap.
+
 **Run:** `PYTHONUTF8=1 python loop/tests/test_promptrender.py` prints `test_promptrender: ALL PASS`.

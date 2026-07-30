@@ -86,6 +86,17 @@ def main() -> int:
     assert h1 == h2 and len(h1) == 12
     assert history_hash(tried[:1]) != h1
 
+    # --- devtools surface delegates to the renderer (no second contract copy) ---
+    import devtools
+    src = Path(devtools.__file__).read_text(encoding="utf-8")
+    assert "_ALLOWED" not in src, "devtools still holds its own column list"
+    assert "premkt drift 5m" not in src, "devtools still re-types column descriptions"
+    assert "FORBIDDEN inputs:" not in src, "devtools still hand-writes the forbidden line"
+    assert "render_tool_schema" in src, "devtools does not delegate to the renderer"
+    ts_dev = devtools.tool_schema()
+    _assert_surface(ts_dev, t, "devtools.tool_schema")
+    assert "dev window ends" in ts_dev, "devtools lost its window note"
+
     print("test_promptrender: ALL PASS")
     return 0
 
