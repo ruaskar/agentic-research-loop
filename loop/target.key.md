@@ -1,7 +1,7 @@
 # loop/target.py — Key File
 
 ## Purpose
-Machine-readable contract for research strategies. Single source of truth for column universe, forbidden lists, grammar, and reply schemas. Replaces five hand-copies in propose.py, exprc.py, devtools.py that drifted independently.
+Machine-readable contract for research strategies. Single source of truth for column universe, forbidden lists, grammar, and reply schemas. Replaces NINE hand-copies (grep-verified 2026-07-30) across propose.py (4), exprc.py (1), devtools.py (4) that drifted independently.
 
 ## Core Classes
 
@@ -30,7 +30,7 @@ Machine-readable contract for research strategies. Single source of truth for co
 - `OPENING_SCALP`: first registered target (14 inputs, 4 outcomes) — the complete, single source for column contracts that _SYS/_ALLOWED/check_pit previously hand-copied
 
 ## Self-test
-`python loop/target.py` → runs _selftest() validating role checks and horizon/schema coherence
+`python loop/target.py` → runs _selftest(): cardinality (14 inputs / 4 outcomes), role validation, horizon/schema coherence, duplicate-column guard
 
 ## Consumed by
 Task 2 (exprc grammar export), Task 3 (prompt rendering), Task 4a (propose.py migration), Task 4b (devtools.py migration)

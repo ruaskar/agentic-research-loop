@@ -11,7 +11,7 @@ Self-test: python loop/target.py
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -125,6 +125,13 @@ def _selftest() -> int:
         ResearchTarget("t", "f", (ColumnSpec("a", "d"),), {"name": "n", "formula": "f"},
                        horizon_range=(1, 5))
         raise AssertionError("horizon without schema key must raise")
+    except ValueError:
+        pass
+    # duplicate-column validation
+    try:
+        ResearchTarget("t", "f", (ColumnSpec("a", "d"), ColumnSpec("a", "d2")),
+                       {"name": "n", "formula": "f"})
+        raise AssertionError("duplicate column names must raise")
     except ValueError:
         pass
     print("target selftest: ALL PASS")
