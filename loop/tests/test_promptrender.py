@@ -25,11 +25,16 @@ def _assert_surface(text, t, label):
     gs = grammar_spec()
     for f in list(gs["functions"]) + list(gs["xs_functions"]):
         assert f in text, f"[{label}] grammar fn {f} missing"
-    # 4. forbidden names appear ONLY in the forbidden section
-    allowed_section = text.split("FORBIDDEN")[0]
+    # 4. no outcome column is OFFERED as a proposable input, and each is named forbidden.
+    #    Checked on the listed column NAMES, not by substring: a description may legitimately
+    #    contain an outcome name as a word ("premarket drift" vs the `drift` column), and a
+    #    substring scan would false-positive on exactly that.
+    listed = set(re.findall(r"^\s+(\w+)\s*[:\s]", text, re.M))
+    assert listed >= set(t.input_names()), f"[{label}] not all inputs listed: {set(t.input_names()) - listed}"
+    forbidden_line = next(l for l in text.splitlines() if "FORBIDDEN" in l)
     for c in t.outcome_names():
-        assert c not in allowed_section, f"[{label}] outcome {c} leaked into allowed section"
-        assert c in text, f"[{label}] outcome {c} not named as forbidden"
+        assert c not in listed, f"[{label}] outcome {c} offered as a proposable column"
+        assert c in forbidden_line, f"[{label}] outcome {c} not named on the FORBIDDEN line"
 
 
 def main() -> int:

@@ -28,15 +28,11 @@ def render_system_prompt(t: ResearchTarget) -> str:
         lo, hi = t.horizon_range
         horizon = (f"\nYou may set an integer holding horizon between {lo} and {hi} periods "
                    f"(default 1); it is scored against a same-horizon baseline.")
-    # NOTE: FORBIDDEN section is placed BEFORE the column listing so the bidirectional
-    # test can split on "FORBIDDEN" and verify no outcome name leaks into the allowed
-    # (post-FORBIDDEN) column descriptions. Outcome names in column descriptions (e.g.
-    # "premarket drift") would otherwise create false positives in the split-based check.
     return (
         f"You are a quant researcher improving a REAL strategy. {t.framing}\n"
         f"You MUST reason about the ECONOMIC MECHANISM first, then give the formula.\n"
+        f"Available point-in-time columns:\n{cols}\n"
         f"FORBIDDEN columns (they are the realized outcome): {forb}.{horizon}\n"
-        f"Available point-in-time columns (inputs only — the FORBIDDEN columns above are excluded):\n{cols}\n"
         f"Formula grammar: arithmetic ({', '.join(gs['operators'])}); functions: {funcs}; "
         f"cross-sectional per-day ops: {xs}; {gs['constants']}. NO other functions.\n"
         f"Reply ONLY a JSON object exactly of this shape: {schema}"
@@ -45,18 +41,15 @@ def render_system_prompt(t: ResearchTarget) -> str:
 
 def render_tool_schema(t: ResearchTarget, window_note: str = "") -> str:
     """The TOOL-AGENT surface (devtools.tool_schema). Same contract, different framing.
-    window_note is the CALLER's (devtools owns window discipline; the contract does not).
-    NOTE: FORBIDDEN line appears before the column listing for the same reason as
-    render_system_prompt — the split-based bidirectional test must not see outcome names
-    in the pre-FORBIDDEN text (column descriptions may mention outcome name substrings)."""
+    window_note is the CALLER's (devtools owns window discipline; the contract does not)."""
     gs = grammar_spec()
     w = max(len(c) for c in t.input_names())
-    lines = [f"FORBIDDEN inputs: {', '.join(t.outcome_names())} (realized outcome)."]
-    lines.append("PIT columns (proposable inputs — the FORBIDDEN columns above are excluded):")
+    lines = ["PIT columns (proposable inputs):"]
     lines += [f"  {c.name:{w}s}  {c.description}" for c in t.columns if c.role == "input"]
     lines.append("grammar: " + " ".join(gs["operators"]) + " "
                  + " ".join(sorted(gs["functions"])) + " "
                  + " ".join(f"{k}(x)" for k in sorted(gs["xs_functions"])))
+    lines.append(f"FORBIDDEN inputs: {', '.join(t.outcome_names())} (realized outcome).")
     if window_note:
         lines.append(window_note)
     return "\n".join(lines)
